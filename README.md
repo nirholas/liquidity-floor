@@ -1,18 +1,34 @@
 # LiquidityFloor
 
-<!-- three.ws:badges -->
-[![GitHub stars](https://img.shields.io/github/stars/nirholas/liquidity-floor?style=flat&logo=github)](https://github.com/nirholas/liquidity-floor/stargazers) [![License](https://img.shields.io/github/license/nirholas/liquidity-floor?style=flat)](https://github.com/nirholas/liquidity-floor/blob/HEAD/LICENSE) [![Last commit](https://img.shields.io/github/last-commit/nirholas/liquidity-floor?style=flat)](https://github.com/nirholas/liquidity-floor/commits) [![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen?style=flat)](https://github.com/nirholas/liquidity-floor/pulls) [![AI agent friendly](https://img.shields.io/badge/AI%20agents-AGENTS.md%20%2B%20llms.txt-6d5dfc?style=flat)](https://github.com/nirholas/liquidity-floor/blob/HEAD/AGENTS.md)
-<!-- /three.ws:badges -->
+LiquidityFloor is a Uniswap v4 hook that makes each liquidity provider keep a fixed fraction of what they add to a pool in place until a pool-wide unlock date, enforced per position so no provider's exit depends on anyone else's.
 
-
-**A liquidity commitment enforced per position: a fraction of what you add cannot leave until the pool's unlock date, and every provider is held to that fraction of their own stake rather than to a shared pool total.**
-
-A production Uniswap v4 hook. It holds no funds and takes no fee for itself. No owner, no pause switch, no upgrade path.
+**Unaudited.** No third party has reviewed this code. This repository publishes no deployed address: the deterministic addresses in `hook.json` have no code at them, so you mine a salt and deploy your own copy.
 
 - **Site:** https://liquidity-floor.pages.dev
 - **Catalogue:** https://hookforge.pages.dev
 - **Contract:** [`src/hooks/LiquidityFloorHook.sol`](src/hooks/LiquidityFloorHook.sol)
 - **Licence:** Apache-2.0
+
+## What it does
+
+| | |
+| --- | --- |
+| Callbacks | `afterInitialize`, `afterAddLiquidity`, `beforeRemoveLiquidity` (3 of 14) |
+| Address mask | `0x1600` (`AFTER_INITIALIZE` 1<<12, `AFTER_ADD_LIQUIDITY` 1<<10, `BEFORE_REMOVE_LIQUIDITY` 1<<9) |
+| Pool fee | Untouched. It does not override the fee and works with any fee tier. |
+| Funds | None held, none taken. No return-delta flags are set, so it never changes what a caller owes or receives. Its storage is accounting only. |
+| Pools served | Any number. Each pool key is configured separately with its own `floorBps` and `unlockTimestamp`. |
+| Commitment unit | Pool liquidity units (`L`), not token amounts or their value. |
+| Admin | None. No owner, no pause, no upgrade path. |
+
+## What it does not do
+
+- It does not lock whole positions. A provider may withdraw down to `floorBps` of everything that position has ever added, and the rest only after the unlock.
+- It does not restrict swaps, charge fees, or stop a provider from ceasing to quote. It only blocks removals that would leave a position below its own commitment.
+- It does not hold a pool-wide minimum. One provider's withdrawal never changes what another may withdraw.
+- It does not accept a pool it was not configured for: initializing such a pool is rejected.
+- It does not measure the value of what is committed. The floor is in liquidity units, so the token amounts behind it move with the pool price.
+- It does not give a pooled router per-user commitments. The position key is the address that called `modifyLiquidity`, the tick range and the salt.
 
 ## How it works
 
@@ -38,27 +54,34 @@ The commitment binds the v4 position key, which is the address that called modif
 
 ## Using it
 
-Uniswap v4 removed `hookData` from `initialize`, so per-pool parameters arrive out of band. Fix them for a pool key whose pool does not exist yet, then initialize. Nobody can change them afterwards, including you.
+The constructor takes one argument, the chain's Uniswap v4 `PoolManager`. The address must carry the `0x1600` permission bits, so it is deployed with a mined CREATE2 salt (`script/Deploy.s.sol` mines it and resolves the `PoolManager` from the chain id).
+
+Uniswap v4 removed `hookData` from `initialize`, so per-pool parameters arrive out of band. Call `configure` for a pool key whose pool does not exist yet, then initialize. Once the pool exists the terms are final. Until then anyone can call `configure` again for the same key and replace them, so configure and initialize in one transaction (or read `configOf` right before you initialize).
 
 ```solidity
+LiquidityFloorHook hook = new LiquidityFloorHook{salt: salt}(poolManager);
+
 hook.configure(
     key,
     LiquidityFloorHook.Config({
-        floorBps: /* uint16 */ 0,
-        unlockTimestamp: /* uint64 */ 0
+        floorBps: 3000,                                // 30% of each position stays in
+        unlockTimestamp: uint64(block.timestamp + 180 days)
     })
 );
 
 poolManager.initialize(key, startingSqrtPriceX96);
 ```
 
+With those terms a position that adds 1,000 liquidity can withdraw 700 straight away and the other 300 only after the unlock. Adding another 1,000 later raises that position's committed amount to 600.
 
 ### Parameters
 
 | Parameter | Type | Units |
 | --- | --- | --- |
-| `floorBps` | `uint16` | basis points (`10000` = 100%) |
-| `unlockTimestamp` | `uint64` | unix seconds |
+| `floorBps` | `uint16` | basis points (`10000` = 100%), must be 1 to 10000 |
+| `unlockTimestamp` | `uint64` | unix seconds, must be in the future when `configure` is called |
+
+Read-only helpers: `committedLiquidity(id, position)`, `withdrawableLiquidity(id, position)` and `positionKey(owner, tickLower, tickUpper, salt)`.
 
 ## What it reverts with
 
@@ -102,7 +125,7 @@ forge build
 forge test
 ```
 
-Foundry 1.7 or newer, Solidity 0.8.26, EVM version `cancun` (Uniswap v4 requires transient storage).
+Solidity 0.8.26, EVM version `cancun` (Uniswap v4 requires transient storage). The tests were run with Foundry 1.10.1.
 
 ## Deploy
 
@@ -118,34 +141,54 @@ Needs `PRIVATE_KEY` in the environment and a funded deployer on the target chain
 
 ## Status
 
-**Unaudited.** Built to an audited shape, on OpenZeppelin's audited hook bases, and tested against a real `PoolManager`. No third party has reviewed it. Read "where it does not help" above before putting money behind it.
+**Unaudited.** The hook extends OpenZeppelin's `BaseHook` from the `uniswap-hooks` library and is tested against a real `PoolManager`. No third party has reviewed it. Read "where it does not help" above before putting money behind it.
 
 Not affiliated with Uniswap Labs.
 
-## Star History
+## FAQ
 
-[![Star History Chart](https://api.star-history.com/svg?repos=nirholas/liquidity-floor&type=Date)](https://www.star-history.com/#nirholas/liquidity-floor&Date)
+### What is the LiquidityFloor hook?
+
+A Uniswap v4 hook (`LiquidityFloorHook`) that records how much liquidity each position has added and rejects any removal that would take that position below `floorBps` of its cumulative additions before `unlockTimestamp`. After the unlock nothing is committed.
+
+### How is it different from a liquidity lock?
+
+Lockers such as `LiquidityLock`, `Timelock Addition` and `LockingLiquidity` hold a whole position for a term. Here the provider commits a fraction: with `floorBps = 3000` they can pull 70% of a position at any time and the other 30% waits for the unlock. See "Prior art" above.
+
+### Why is the commitment per position and not pool-wide?
+
+A pool-wide minimum ("total liquidity must stay above X") can be satisfied by whoever exits first and binds only the last provider, so providers race for the exit. A per-position floor depends only on that position's own history, so nothing another provider does changes what you may withdraw.
+
+### What happens when I add more liquidity?
+
+Your commitment rises in proportion. It is computed as cumulative additions times `floorBps` divided by 10,000, rounded down, so the free-to-committed ratio you signed up for is unchanged. Liquidity you already removed still counts in the cumulative total.
+
+### What happens at the unlock timestamp?
+
+`committedLiquidity` returns zero from `unlockTimestamp` onward, so every position may withdraw everything. There is no function to extend or end the commitment early, and no owner.
+
+### Can the terms be changed after the pool exists?
+
+No. `configure` reverts with `PoolAlreadyInitialized` once the pool exists in the `PoolManager`. Before that it has no one-shot guard, so anyone can call it again for the same key and overwrite the terms. Configure and initialize in one transaction, or check `configOf` first. A key you do not want can be abandoned by choosing a different tick spacing, which is a different pool id.
+
+### Which permission bits does it need?
+
+`afterInitialize`, `afterAddLiquidity` and `beforeRemoveLiquidity`: mask `0x1600`. The `PoolManager` rejects a pool whose hook address does not carry exactly those bits, which is why deployment mines a CREATE2 salt.
+
+### Does it take a fee or restrict swaps?
+
+No. It sets no fee, claims no swap callback and no return-delta flag, and holds no tokens.
+
+### Is it audited or deployed?
+
+It is unaudited, and this repository lists no live deployment. Run `forge test` for the 10 tests (one is a 512-run fuzz test), then deploy with `script/Deploy.s.sol`, which takes only the `PoolManager` for the current chain.
 
 <!-- three.ws:growth -->
-## Support the project
-
-If liquidity-floor saves you time, **[star it on GitHub](https://github.com/nirholas/liquidity-floor)**. Stars are how other developers and AI agents find the repositories worth trusting, and they cost you one click.
-
-Know someone who would use it? [Post on X](https://twitter.com/intent/tweet?text=liquidity-floor%3A%20A%20liquidity%20commitment%20enforced%20per%20position%3A%20a%20fraction%20of%20what%20you%20add%20cannot%20leave%20until%20the&url=https%3A%2F%2Fgithub.com%2Fnirholas%2Fliquidity-floor) · [Share on Bluesky](https://bsky.app/intent/compose?text=liquidity-floor%3A%20A%20liquidity%20commitment%20enforced%20per%20position%3A%20a%20fraction%20of%20what%20you%20add%20cannot%20leave%20until%20the%20https%3A%2F%2Fgithub.com%2Fnirholas%2Fliquidity-floor) · [Share on LinkedIn](https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fgithub.com%2Fnirholas%2Fliquidity-floor) · [Submit to Hacker News](https://news.ycombinator.com/submitlink?u=https%3A%2F%2Fgithub.com%2Fnirholas%2Fliquidity-floor&t=liquidity-floor%3A%20A%20liquidity%20commitment%20enforced%20per%20position%3A%20a%20fraction%20of%20what%20you%20add%20cannot%20leave%20until%20the) · [Share on Reddit](https://www.reddit.com/submit?url=https%3A%2F%2Fgithub.com%2Fnirholas%2Fliquidity-floor&title=liquidity-floor%3A%20A%20liquidity%20commitment%20enforced%20per%20position%3A%20a%20fraction%20of%20what%20you%20add%20cannot%20leave%20until%20the)
-
-## Built for AI agents too
-
-Coding agents and LLM tooling can read this repo directly: [AGENTS.md](./AGENTS.md), [llms.txt](./llms.txt), [llms-full.txt](./llms-full.txt). Point an agent at `https://github.com/nirholas/liquidity-floor` and it has the context it needs.
-
 ## More from the same author
 
 - [All repositories by nirholas](https://github.com/nirholas/nirholas#readme): the full catalog, grouped by topic
 - [three.ws](https://three.ws): the platform for 3D AI agents with Solana wallets, a skill marketplace and x402 payments
 - Questions or ideas: [open an issue](https://github.com/nirholas/liquidity-floor/issues) or [start a discussion](https://github.com/nirholas/liquidity-floor/discussions)
-
-## Contributors
-
-[![Contributors](https://contrib.rocks/image?repo=nirholas/liquidity-floor)](https://github.com/nirholas/liquidity-floor/graphs/contributors)
 
 <!-- /three.ws:growth -->
 

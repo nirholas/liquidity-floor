@@ -2,7 +2,7 @@
   "name": "liquidity-floor",
   "version": "1.0.0",
   "private": true,
-  "description": "A liquidity commitment enforced per position: a fraction of what you add cannot leave until the pool's unlock date, and every provider is held to that fraction of their own stake rather than to a shared pool total.",
+  "description": "A Uniswap v4 hook that makes each liquidity provider keep a fixed fraction of every position in place until a pool-wide unlock date, enforced per position.",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
@@ -13,12 +13,14 @@
     "uniswap",
     "uniswap-v4",
     "uniswap-hooks",
+    "uniswap-v4-hooks",
+    "solidity",
+    "foundry",
     "defi",
     "amm",
-    "solidity",
+    "liquidity-lock",
+    "liquidity-provision",
     "lp-economics",
-    "commitment",
-    "launch",
     "rug-resistance"
   ],
   "scripts": {

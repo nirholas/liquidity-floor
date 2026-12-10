@@ -4,7 +4,7 @@ Operating notes for AI coding agents (Claude Code, Codex, Cursor, Copilot and ot
 
 ## What this repository is
 
-A liquidity commitment enforced per position: a fraction of what you add cannot leave until the pool's unlock date, and every provider is held to that fraction of their own stake rather than to a shared pool total.
+LiquidityFloor is a Uniswap v4 hook that makes each liquidity provider keep a fixed fraction of what they add to a pool in place until a pool-wide unlock date, enforced per position so no provider's exit depends on anyone else's.
 
 - Homepage: https://liquidity-floor.pages.dev
 - Source: https://github.com/nirholas/liquidity-floor
@@ -13,31 +13,37 @@ A liquidity commitment enforced per position: a fraction of what you add cannot 
 
 ## Repository layout
 
-- `docs/`
-- `lib/`
-- `script/`
-- `src/`
-- `test/`
-- `web/`
-- `README.md`
-- `LICENSE`
-- `package.json`
-
-Tests live in `test/`. Add or update a test next to the code you change.
+- `src/hooks/LiquidityFloorHook.sol`: the hook (callbacks `afterInitialize`, `afterAddLiquidity`, `beforeRemoveLiquidity`; mask `0x1600`).
+- `src/base/`: `ForgeHook` (OpenZeppelin `BaseHook` plus metadata), `ForgeMetadata`, `PoolConfigurable` (per-pool `configure`, locked once the pool exists).
+- `src/libraries/Chains.sol`, `src/interfaces/IHookMetadata.sol`: PoolManager address book and the on-chain metadata interface.
+- `test/LiquidityFloorHook.t.sol`: hook tests (including a fuzz test).
+- `script/Deploy.s.sol`: mines a CREATE2 salt and deploys with the chain's `PoolManager`.
+- `hook.json`: generated manifest that `specURI()` points at. `web/`: the static site (`node web/build.mjs`, output in the gitignored `web/dist`). `docs/`: deploying and integrating notes.
+- `lib/`: git submodules (forge-std, v4-core, v4-periphery, uniswap-hooks, openzeppelin-contracts).
 
 ## Setup
 
 ```bash
-npm install
+git clone --recurse-submodules https://github.com/nirholas/liquidity-floor
+cd liquidity-floor
 ```
 
 ## Commands
 
 | Task | Command |
 |---|---|
-| build | `npm run build` |
+| build | `forge build` |
+| test | `forge test` |
+| build the site | `node web/build.mjs` |
 
-Run the test and lint commands above before you consider a change finished. If a command fails on code you did not touch, say so in your report instead of silently skipping it.
+There is no npm install step: `package.json` only holds metadata and script aliases.
+
+## Rules for this repo
+
+- The hook has no owner and no admin function. Do not add one.
+- `configure` terms are final once the pool exists. Keep that property.
+- Compute the address mask from `getHookPermissions()` (`0x1600`) and keep `script/Deploy.s.sol` `FLAGS` equal to it.
+- Never claim a deployment: `hook.json` addresses are deterministic and have no code at them.
 
 ## Conventions
 

@@ -1,12 +1,13 @@
 # liquidity-floor
 
-> A liquidity commitment enforced per position: a fraction of what you add cannot leave until the pool's unlock date, and every provider is held to that fraction of their own stake rather than to a shared pool total.
+> LiquidityFloor is a Uniswap v4 hook that makes each liquidity provider keep a fixed fraction of what they add to a pool in place until a pool-wide unlock date, enforced per position so no provider's exit depends on anyone else's.
 
 liquidity-floor is an open-source repository by nirholas, part of the three.ws ecosystem.
 
 ## Docs
 
 - [README](https://github.com/nirholas/liquidity-floor/blob/HEAD/README.md): install, usage and reference
+- [FAQ](https://github.com/nirholas/liquidity-floor/blob/HEAD/README.md#faq)
 - [How it works](https://github.com/nirholas/liquidity-floor/blob/HEAD/README.md#how-it-works)
 - [Prior art](https://github.com/nirholas/liquidity-floor/blob/HEAD/README.md#prior-art)
 - [Where it does not help](https://github.com/nirholas/liquidity-floor/blob/HEAD/README.md#where-it-does-not-help)
