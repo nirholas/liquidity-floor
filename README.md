@@ -181,7 +181,7 @@ No. It sets no fee, claims no swap callback and no return-delta flag, and holds 
 
 ### Is it audited or deployed?
 
-It is unaudited, and this repository lists no live deployment. Run `forge test` for the 10 tests (one is a 512-run fuzz test), then deploy with `script/Deploy.s.sol`, which takes only the `PoolManager` for the current chain.
+It is unaudited, and this repository lists no live deployment. Run `forge test` for the 10 unit tests (one is a 512-run fuzz test) and the stateful invariant suite in `test/LiquidityFloorHook.invariant.t.sol`, which checks across random sequences of adds, removals, swaps and time jumps that the hook's ledger matches the PoolManager, no position drops below its floor before the unlock, and every removal is allowed or blocked exactly as the floor implies. Then deploy with `script/Deploy.s.sol`, which takes only the `PoolManager` for the current chain.
 
 <!-- three.ws:growth -->
 ## More from the same author

@@ -17,6 +17,7 @@ LiquidityFloor is a Uniswap v4 hook that makes each liquidity provider keep a fi
 - `src/base/`: `ForgeHook` (OpenZeppelin `BaseHook` plus metadata), `ForgeMetadata`, `PoolConfigurable` (per-pool `configure`, locked once the pool exists).
 - `src/libraries/Chains.sol`, `src/interfaces/IHookMetadata.sol`: PoolManager address book and the on-chain metadata interface.
 - `test/LiquidityFloorHook.t.sol`: hook tests (including a fuzz test).
+- `test/LiquidityFloorHook.invariant.t.sol`: stateful invariant suite. Adds, removes, swaps and warps across eight positions and checks the ledger against the PoolManager, the floor in the pool itself, the commitment formula, and every removal verdict.
 - `script/Deploy.s.sol`: mines a CREATE2 salt and deploys with the chain's `PoolManager`.
 - `hook.json`: generated manifest that `specURI()` points at. `web/`: the static site (`node web/build.mjs`, output in the gitignored `web/dist`). `docs/`: deploying and integrating notes.
 - `lib/`: git submodules (forge-std, v4-core, v4-periphery, uniswap-hooks, openzeppelin-contracts).
